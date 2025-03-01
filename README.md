@@ -26,6 +26,9 @@ import (
 ```
 
 #### Example
+
+General purpose event bus (unlimited number of parameters of any type):
+
 ```go
 func calculator(a int, b int) {
 	fmt.Printf("%d\n", a + b)
@@ -36,6 +39,27 @@ func main() {
 	bus.Subscribe("main:calculator", calculator);
 	bus.Publish("main:calculator", 20, 40);
 	bus.Unsubscribe("main:calculator", calculator);
+}
+```
+
+You can alternatively use ~50% faster implementation if your listener accepts only one argument of a particular type.
+Simple event bus (only one parameter of a chosen type):
+
+```go
+type sumComponents struct {
+    a int
+    b int
+}
+
+func calculator(args sumComponents) {
+	fmt.Printf("%d\n", args.a + args.b)
+}
+
+func main() {
+    bus := EventBus.NewSimpleBus[sumComponents]()
+    ref := bus.Subscribe("main:calculator", calculator)
+    bus.Publish("main:calculator", sumComponents{20, 40})
+    bus.Unsubscribe("main:calculator", ref)
 }
 ```
 
@@ -56,12 +80,30 @@ New returns new EventBus with empty handlers.
 bus := EventBus.New();
 ```
 
+#### NewSimpleBus[T]()
+The below example creates a new EventBus with handlers accepting only string arguments:
+```go
+bus := EventBus.NewSimpleBus[string]()
+````
+
 #### Subscribe(topic string, fn interface{}) error
 Subscribe to a topic. Returns error if `fn` is not a function.
 ```go
 func Handler() { ... }
 ...
 bus.Subscribe("topic:handler", Handler)
+```
+
+#### Subscribe(topic string, fn func(T)) SubscriptionRef
+
+Simplified version of bus returns `SubscriptionRef` as a result of all subscription methods. It can be used to unsubscribe from the topic.
+```go
+func Handler(param string) { ... }
+...
+bus := EventBus.NewSimpleBus[string]()
+ref := bus.Subscribe("topic:handler", Handler)
+...
+bus.Unsubscribe(ref)
 ```
 
 #### SubscribeOnce(topic string, fn interface{}) error
@@ -90,6 +132,8 @@ bus.Subscribe("topic:handler", Handler)
 ...
 bus.Publish("topic:handler", "Hello, World!");
 ```
+
+In the case of simplified bus, there is only one argument accepted of predefined type.
 
 #### SubscribeAsync(topic string, fn interface{}, transactional bool)
 Subscribe to a topic with an asynchronous callback. Returns error if `fn` is not a function.
@@ -145,6 +189,36 @@ func main() {
     // ...
     client.Stop()
 }
+```
+
+### Benchmarks
+
+```shell
+% GOMAXPROCS=1 go test -bench=.
+2
+goos: darwin
+goarch: amd64
+pkg: github.com/ziollek/EventBus
+cpu: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+BenchmarkSynchronousPublishing        	 2877297	       406.9 ns/op
+BenchmarkAsynchronousPublishing       	  548457	      2101 ns/op
+BenchmarkSimpleSynchronousPublishing  	 3939492	       305.5 ns/op
+BenchmarkSimpleAsynchronousPublishing 	 1000000	      1141 ns/op
+PASS
+ok  	github.com/ziollek/EventBus	9.449s
+
+% GOMAXPROCS=2 go test -bench=.
+2
+goos: darwin
+goarch: amd64
+pkg: github.com/ziollek/EventBus
+cpu: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+BenchmarkSynchronousPublishing-2          	 3146671	       379.3 ns/op
+BenchmarkAsynchronousPublishing-2         	 1050337	      1148 ns/op
+BenchmarkSimpleSynchronousPublishing-2    	 5079916	       246.0 ns/op
+BenchmarkSimpleAsynchronousPublishing-2   	 2124786	       548.2 ns/op
+PASS
+ok  	github.com/ziollek/EventBus	9.677s
 ```
 
 #### Notes
