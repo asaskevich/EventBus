@@ -59,6 +59,25 @@ func TestSubscribeOnceAndManySubscribe(t *testing.T) {
 	}
 }
 
+func TestSubscribeOnceMultipleRemoved(t *testing.T) {
+	bus := New()
+	n := 0
+	bus.SubscribeOnce("topic", func() { n++ })
+	bus.SubscribeOnce("topic", func() { n++ })
+	bus.SubscribeOnce("topic", func() { n++ })
+	bus.Publish("topic")
+	if n != 3 {
+		t.Fatalf("first publish: got %d want 3", n)
+	}
+	bus.Publish("topic")
+	if n != 3 {
+		t.Fatalf("second publish ran leftover Once handlers: n=%d", n)
+	}
+	if bus.HasCallback("topic") {
+		t.Fatal("all Once handlers should be removed after the first publish")
+	}
+}
+
 func TestUnsubscribe(t *testing.T) {
 	bus := New()
 	handler := func() {}
