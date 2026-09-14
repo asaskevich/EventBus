@@ -136,9 +136,9 @@ func (bus *EventBus) Publish(topic string, args ...interface{}) {
 		// so make a copy and iterate the copied slice.
 		copyHandlers := make([]*eventHandler, len(handlers))
 		copy(copyHandlers, handlers)
-		for i, handler := range copyHandlers {
+		for _, handler := range copyHandlers {
 			if handler.flagOnce {
-				bus.removeHandler(topic, i)
+				bus.removeHandler(topic, bus.indexOfHandler(topic, handler))
 			}
 			if !handler.async {
 				bus.doPublish(handler, topic, args...)
@@ -166,6 +166,17 @@ func (bus *EventBus) doPublishAsync(handler *eventHandler, topic string, args ..
 		defer handler.Unlock()
 	}
 	bus.doPublish(handler, topic, args...)
+}
+
+func (bus *EventBus) indexOfHandler(topic string, h *eventHandler) int {
+	if handlers, ok := bus.handlers[topic]; ok {
+		for idx, handler := range handlers {
+			if handler == h {
+				return idx
+			}
+		}
+	}
+	return -1
 }
 
 func (bus *EventBus) removeHandler(topic string, idx int) {
