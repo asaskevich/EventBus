@@ -3,7 +3,10 @@ package EventBus
 import (
 	"fmt"
 	"reflect"
+	"runtime"
+	"strings"
 	"sync"
+	"unsafe"
 )
 
 //BusSubscriber defines subscription-related bus behavior
@@ -187,12 +190,24 @@ func (bus *EventBus) findHandlerIdx(topic string, callback reflect.Value) int {
 	if _, ok := bus.handlers[topic]; ok {
 		for idx, handler := range bus.handlers[topic] {
 			if handler.callBack.Type() == callback.Type() &&
-				handler.callBack.Pointer() == callback.Pointer() {
+				funcValueIdentity(handler.callBack) == funcValueIdentity(callback) {
+				return idx
+			}
+		}
+		for idx, handler := range bus.handlers[topic] {
+			if handler.callBack.Type() == callback.Type() &&
+				handler.callBack.Pointer() == callback.Pointer() &&
+				strings.HasSuffix(runtime.FuncForPC(callback.Pointer()).Name(), "-fm") {
 				return idx
 			}
 		}
 	}
 	return -1
+}
+
+func funcValueIdentity(v reflect.Value) unsafe.Pointer {
+	i := v.Interface()
+	return (*[2]unsafe.Pointer)(unsafe.Pointer(&i))[1]
 }
 
 func (bus *EventBus) setUpPublish(callback *eventHandler, args ...interface{}) []reflect.Value {
